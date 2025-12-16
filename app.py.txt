@@ -1,0 +1,65 @@
+from flask import Flask, request, jsonify
+import ccxt
+import os
+
+app = Flask(__name__)
+
+# --- CONFIGURATION (Settings) ---
+# API Keys hum code me nahi likhenge, Environment variables se uthayenge (Security ke liye)
+API_KEY = os.environ.get('BINANCE_API_KEY')
+API_SECRET = os.environ.get('BINANCE_SECRET')
+
+# Binance connection setup (Futures Trading ke liye)
+# Agar Spot trading karni hai to 'defaultType': 'spot' kar dena
+exchange = ccxt.binance({
+    'apiKey': API_KEY,
+    'secret': API_SECRET,
+    'enableRateLimit': True,
+    'options': {
+        'defaultType': 'future',  # Ye Futures (USDT-M) ke liye hai
+    }
+})
+
+@app.route('/', methods=['GET'])
+def home():
+    return "Bot is Online! TradingView signals ka wait kar raha hun.", 200
+
+@app.route('/webhook', methods=['POST'])
+def webhook():
+    try:
+        data = request.json
+        
+        # Security Check: Agar data khali hai to reject karo
+        if not data:
+            return jsonify({"error": "No data received"}), 400
+
+        # TradingView se ye 3 cheezein aani chahiye
+        symbol = data.get('symbol')   # e.g., BTC/USDT
+        side = data.get('side')       # 'buy' ya 'sell'
+        amount = data.get('amount')   # Coin quantity e.g., 0.001
+        
+        # Check password (optional security)
+        # webhook_pass = data.get('passphrase')
+        # if webhook_pass != "mera_secret_password":
+        #     return jsonify({"error": "Wrong Password"}), 403
+
+        print(f"Signal Received: {side.upper()} {symbol} Qty: {amount}")
+
+        # --- ORDER EXECUTION ---
+        # Market Order place kar rahe hain (Turant execute hoga)
+        order = exchange.create_market_order(symbol, side, amount)
+        
+        print("Order Success!")
+        return jsonify({
+            "status": "success",
+            "order_id": order['id'],
+            "price": order['average']
+        }), 200
+
+    except Exception as e:
+        print(f"FAILED: {str(e)}")
+        return jsonify({"status": "error", "message": str(e)}), 500
+
+if __name__ == '__main__':
+    # Local run ke liye
+    app.run(debug=True, port=5000)
